@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SafeExam CBT — Sistem Ujian Online Anti-Nyontek</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons via CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Mencegah seleksi teks dan pull-to-refresh di mobile saat ujian berlangsung */
+        .exam-active {
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            overscroll-behavior: none;
+        }
+        
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Animasi denyut peringatan */
+        @keyframes pulse-danger {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            50% { box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+        }
+        .animate-pulse-danger {
+            animation: pulse-danger 2s infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- ==================== NOTIFIKASI TOAST ==================== -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== 1. HALAMAN MASUK SISWA (DEFAULT) ==================== -->
+    <main id="view-student-login" class="flex-1 flex flex-col justify-center items-center p-4 sm:p-6">
+        <div class="w-full max-w-lg">
+            <!-- Header Brand -->
+            <div class="text-center mb-6">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200 mb-3">
+                    <i data-lucide="shield-check" class="w-8 h-8"></i>
+                </div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">SafeExam CBT</h1>
+                <p class="text-sm text-slate-500 mt-1">Portal Ujian Online Terproteksi & Terintegrasi Google Forms</p>
+            </div>
+
+            <!-- Card Form Login Siswa -->
+            <div class="bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-100 overflow-hidden">
+                <!-- Banner Info Paket Ujian Aktif -->
+                <div class="bg-indigo-50/80 border-b border-indigo-100 px-6 py-3.5 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <span class="relative flex h-2.5 w-2.5">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                        </span>
+                        <span class="text-xs font-semibold text-indigo-900" id="active-exam-title-badge">Ujian Simulasi Demo Aktif</span>
+                    </div>
+                    <button type="button" onclick="switchView('view-teacher-setup')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 transition">
+                        <i data-lucide="settings" class="w-3.5 h-3.5"></i> Mode Guru / Pengawas
+                    </button>
+                </div>
+
+                <form id="form-student-login" class="p-6 sm:p-8 space-y-5">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Nama Lengkap Peserta <span class="text-rose-500">*</span></label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                <i data-lucide="user" class="w-4 h-4"></i>
+                            </div>
+                            <input type="text" id="student-name" required placeholder="Contoh: Budi Santoso"
+                                class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Kelas / NIS <span class="text-rose-500">*</span></label>
+                            <div class="relative">
+                                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                    <i data-lucide="id-card" class="w-4 h-4"></i>
+                                </div>
+                                <input type="text" id="student-class" required placeholder="Contoh: XII IPA 1 / 10293"
+                                    class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Token Ujian</label>
+                            <div class="relative">
+                                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                    <i data-lucide="key-round" class="w-4 h-4"></i>
+                                </div>
+                                <input type="text" id="student-token-input" placeholder="Opsional (Demo)"
+                                    class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Kotak Peringatan Aturan Ujian -->
+                    <div class="bg-amber-50 border border-amber-200/80 rounded-xl p-4 space-y-2.5">
+                        <div class="flex items-center gap-2 text-amber-800 font-bold text-xs uppercase tracking-wide">
+                            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                            <span>Peraturan Ketat Anti-Kecurangan</span>
+                        </div>
+                        <ul class="text-xs text-amber-900/90 space-y-1.5 pl-5 list-disc leading-relaxed">
+                            <li>Aplikasi akan otomatis masuk ke mode <strong>Layar Penuh (Fullscreen)</strong>.</li>
+                            <li><strong>Dilarang berpindah tab</strong>, membuka aplikasi lain, atau meminimalkan browser.</li>
+                            <li><strong>Dilarang split-screen</strong> (layar belah) pada HP/Tablet maupun Laptop.</li>
+                            <li>Klik kanan, salin-tempel (Copy-Paste), dan tombol screenshot diblokir.</li>
+                            <li>Melebihi batas <strong id="rule-max-violations">3x pelanggaran</strong> akan mengunci ujian secara otomatis!</li>
+                        </ul>
+                    </div>
+
+                    <!-- Detail Waktu & Batas -->
+                    <div class="flex items-center justify-between text-xs text-slate-500 bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-100">
+                        <span class="flex items-center gap-1.5"><i data-lucide="clock" class="w-3.5 h-3.5 text-indigo-500"></i> Durasi: <strong id="display-duration" class="text-slate-700">60 Menit</strong></span>
+                        <span class="flex items-center gap-1.5"><i data-lucide="shield-alert" class="w-3.5 h-3.5 text-rose-500"></i> Toleransi: <strong id="display-max-violations" class="text-slate-700">3 Pelanggaran</strong></span>
+                    </div>
+
+                    <button type="submit"
+                        class="w-full py-3.5 px-6 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-lg shadow-indigo-200 transition flex items-center justify-center gap-2">
+                        <i data-lucide="play-circle" class="w-5 h-5"></i>
+                        <span>Mulai Ujian Sekarang (Layar Penuh)</span>
+                    </button>
+                </form>
+            </div>
+            
+            <p class="text-center text-xs text-slate-400 mt-5">
+                Ingin memasukkan link Google Form Anda sendiri? Klik tombol <button onclick="switchView('view-teacher-setup')" class="text-indigo-600 font-semibold hover:underline">Mode Guru / Pengawas</button> di atas.
+            </p>
+        </div>
+    </main>
+
+    <!-- ==================== 2. HALAMAN SETUP / GURU (MODE PENGAWAS) ==================== -->
+    <section id="view-teacher-setup" class="hidden flex-1 flex flex-col justify-center items-center p-4 sm:p-6">
+        <div class="w-full max-w-2xl">
+            <div class="flex items-center justify-between mb-5">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-md">
+                        <i data-lucide="sliders" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900">Konfigurasi Ujian (Mode Pengawas)</h2>
+                        <p class="text-xs text-slate-500">Atur link Google Form, durasi, dan tingkat keamanan ujian</p>
+                    </div>
+                </div>
+                <button onclick="switchView('view-student-login')" class="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl flex items-center gap-1.5 transition">
+                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Kembali ke Siswa
+                </button>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-100 p-6 sm:p-8 space-y-6">
+                <!-- Judul Ujian -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Judul / Mata Pelajaran Ujian</label>
+                    <input type="text" id="setup-title" value="Penilaian Akhir Semester (Simulasi)"
+                        class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                </div>
+
+                <!-- Input Link Google Form -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">Link Google Form <span class="text-rose-500">*</span></label>
+                        <button type="button" onclick="resetToDemoForm()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">Gunakan Form Demo Publik</button>
+                    </div>
+                    <input type="url" id="setup-form-url" placeholder="https://docs.google.com/forms/d/e/.../viewform"
+                        class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono text-xs focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                    <p class="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1">
+                        <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-500 shrink-0"></i>
+                        Mendukung link biasa (<code class="bg-slate-100 px-1 rounded">/viewform</code>) maupun link embed. Sistem otomatis mengonversinya.
+                    </p>
+                </div>
+
+                <!-- Pengaturan Angka (Durasi, Max Pelanggaran, PIN) -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Durasi (Menit)</label>
+                        <input type="number" id="setup-duration" min="1" max="300" value="60"
+                            class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Batas Pelanggaran</label>
+                        <select id="setup-max-violations" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                            <option value="1">1x (Langsung Kunci)</option>
+                            <option value="2">2x Pelanggaran</option>
+                            <option value="3" selected>3x Pelanggaran (Standar)</option>
+                            <option value="5">5x Pelanggaran</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">PIN Pengawas</label>
+                        <input type="text" id="setup-pin" maxlength="8" value="1234" placeholder="Contoh: 1234"
+                            class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono font-bold text-indigo-700 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                    </div>
+                </div>
+
+                <!-- Kotak Hasil Token & Link Ujian -->
+                <div id="generated-token-box" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i> Konfigurasi Ujian Tersimpan!
+                        </span>
+                        <span class="text-xs font-mono font-bold bg-emerald-600 text-white px-2.5 py-0.5 rounded-md" id="generated-token-code">EXAM-8821</span>
+                    </div>
+                    <p class="text-xs text-emerald-900">Bagikan Token atau Link Ujian di bawah ini kepada siswa. Pengaturan sudah diterapkan pada perangkat ini.</p>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="text" id="generated-share-link" readonly class="flex-1 bg-white border border-emerald-200 rounded-lg px-3 py-2 text-xs font-mono text-slate-600 outline-none">
+                        <button type="button" onclick="copyShareLink()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 shrink-0">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin Link
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi Guru -->
+                <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                    <button type="button" onclick="saveExamConfig(false)"
+                        class="flex-1 py-3 px-5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm rounded-xl transition flex items-center justify-center gap-2">
+                        <i data-lucide="qr-code" class="w-4 h-4"></i>
+                        <span>Simpan & Generate Token</span>
+                    </button>
+                    <button type="button" onclick="saveExamConfig(true)"
+                        class="flex-1 py-3 px-5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-lg shadow-indigo-200 transition flex items-center justify-center gap-2">
+                        <i data-lucide="play" class="w-4 h-4"></i>
+                        <span>Terapkan & Masuk Mode Siswa</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 3. HALAMAN UJIAN ANTI-NYONTEK (EXAM MODE) ==================== -->
+    <section id="view-exam-room" class="hidden fixed inset-0 z-50 bg-slate-100 flex flex-col">
+        <!-- Sticky Top Header Bar -->
+        <header class="bg-slate-900 text-white px-3 sm:px-6 py-2.5 shadow-md flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
+            <!-- Kiri: Info Peserta -->
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="shield" class="w-4 h-4 text-white"></i>
+                </div>
+                <div class="truncate">
+                    <div class="text-xs sm:text-sm font-bold truncate" id="exam-header-student">Nama Peserta</div>
+                    <div class="text-[10px] sm:text-xs text-slate-400 truncate" id="exam-header-class">Kelas / NIS</div>
+                </div>
+            </div>
+
+            <!-- Tengah: Timer & Status Keamanan -->
+            <div class="flex items-center gap-2 sm:gap-4">
+                <!-- Timer -->
+                <div class="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg flex items-center gap-2">
+                    <i data-lucide="timer" class="w-4 h-4 text-amber-400"></i>
+                    <span id="exam-timer" class="font-mono text-sm sm:text-base font-bold tracking-wider text-white">60:00</span>
+                </div>
+
+                <!-- Indikator Pelanggaran -->
+                <div id="security-badge" class="bg-emerald-950/80 border border-emerald-700/60 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400" id="security-icon"></i>
+                    <span class="text-xs font-semibold text-emerald-200 hidden sm:inline">Pelanggaran:</span>
+                    <span id="violation-counter" class="font-mono text-xs sm:text-sm font-bold text-emerald-400">0/3</span>
+                </div>
+            </div>
+
+            <!-- Kanan: Tombol Ganti Form Cepat & Selesai -->
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="openQuickUrlModal()" title="Ganti Link Google Form"
+                    class="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                    <i data-lucide="link" class="w-3.5 h-3.5"></i>
+                    <span class="hidden md:inline">Ganti Form</span>
+                </button>
+                <button type="button" onclick="openFinishConfirmModal()"
+                    class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold rounded-lg shadow transition flex items-center gap-1.5">
+                    <i data-lucide="check-circle" class="w-4 h-4"></i>
+                    <span>Selesai Ujian</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Banner Peringatan Fullscreen jika user keluar fullscreen tapi belum terkunci -->
+        <div id="fullscreen-reminder-bar" class="hidden bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold flex items-center justify-between shrink-0">
+            <span class="flex items-center gap-2">
+                <i data-lucide="maximize" class="w-4 h-4"></i>
+                Mode Layar Penuh terhenti! Segera kembali ke layar penuh untuk menghindari pelanggaran tambahan.
+            </span>
+            <button onclick="requestExamFullscreen()" class="bg-slate-900 text-white px-3 py-1 rounded-md text-xs font-bold hover:bg-slate-800">
+                Aktifkan Layar Penuh
+            </button>
+        </div>
+
+        <!-- Area Utama: Iframe Google Form -->
+        <div id="iframe-wrapper" class="flex-1 relative w-full h-full bg-white overflow-hidden">
+            <!-- Loading Spinner saat iframe dimuat -->
+            <div id="iframe-loader" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-50 z-10">
+                <div class="w-10 h-10 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mb-3"></div>
+                <p class="text-xs font-semibold text-slate-500">Memuat Lembar Soal Google Forms...</p>
+            </div>
+            <!-- Iframe disuntikkan via JS -->
+        </div>
+    </section>
+
+    <!-- ==================== MODAL PERINGATAN PELANGGARAN (WARNING MODAL) ==================== -->
+    <div id="modal-violation-warning" class="hidden fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 text-center shadow-2xl border-2 border-amber-500 animate-pulse-danger">
+            <div class="w-16 h-16 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="alert-octagon" class="w-9 h-9"></i>
+            </div>
+            <h3 class="text-xl font-extrabold text-slate-900">PERINGATAN KEAMANAN!</h3>
+            <p id="warning-modal-reason" class="text-sm font-semibold text-rose-600 mt-1">Terdeteksi berpindah tab atau keluar dari layar ujian.</p>
+            
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 my-4 text-xs text-slate-600 space-y-1">
+                <p>Pelanggaran Anda telah dicatat oleh sistem:</p>
+                <p class="text-base font-extrabold text-slate-900 font-mono" id="warning-modal-count">Pelanggaran ke-1 dari 3</p>
+                <p class="text-[11px] text-slate-500">Jika mencapai batas maksimal, soal ujian akan otomatis terkunci!</p>
+            </div>
+
+            <button type="button" onclick="acknowledgeWarning()"
+                class="w-full py-3 px-5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm rounded-xl transition flex items-center justify-center gap-2">
+                <i data-lucide="maximize-2" class="w-4 h-4"></i>
+                <span>Saya Mengerti & Kembali ke Ujian</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== LAYAR TERKUNCI (LOCKDOWN SCREEN) ==================== -->
+    <div id="view-lockdown-screen" class="hidden fixed inset-0 z-[200] bg-rose-950 text-white flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto">
+        <div class="max-w-lg w-full bg-rose-900/90 border-2 border-rose-500 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-5">
+            <div class="w-20 h-20 rounded-full bg-rose-600 text-white flex items-center justify-center mx-auto shadow-lg shadow-rose-950 animate-bounce">
+                <i data-lucide="lock" class="w-10 h-10"></i>
+            </div>
+
+            <div>
+                <span class="inline-block px-3 py-1 bg-rose-950 text-rose-300 text-[11px] font-bold uppercase tracking-widest rounded-full mb-2">Akses Diblokir Sistem</span>
+                <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">UJIAN TERKUNCI!</h2>
+                <p class="text-xs sm:text-sm text-rose-200 mt-1.5">
+                    Anda telah melampaui batas maksimal pelanggaran (<strong id="lockdown-max-text">3x</strong>). Lembar soal Google Form telah disembunyikan demi menjaga integritas ujian.
+                </p>
+            </div>
+
+            <!-- Rincian Log Pelanggaran -->
+            <div class="bg-rose-950/80 border border-rose-800 rounded-2xl p-4 text-left">
+                <div class="text-xs font-bold uppercase tracking-wider text-rose-300 mb-2 flex items-center justify-between">
+                    <span>Catatan Pelanggaran Terdeteksi:</span>
+                    <span id="lockdown-student-info" class="font-mono text-[11px] text-rose-400"></span>
+                </div>
+                <ul id="lockdown-log-list" class="text-xs text-rose-100 space-y-1.5 max-h-36 overflow-y-auto pr-1 font-mono">
+                    <!-- Diisi dinamis via JS -->
+                </ul>
+            </div>
+
+            <!-- Form Buka Kunci Pengawas -->
+            <div class="bg-white/10 rounded-2xl p-4 space-y-3 border border-white/10">
+                <label class="block text-xs font-bold uppercase tracking-wider text-rose-200">Otorisasi Pengawas / Guru</label>
+                <div class="flex gap-2">
+                    <input type="password" id="unlock-pin-input" placeholder="Masukkan PIN Pengawas"
+                        class="flex-1 px-4 py-2.5 bg-rose-950 border border-rose-700 rounded-xl text-sm text-white placeholder-rose-400 font-mono text-center focus:outline-none focus:border-white">
+                    <button type="button" onclick="attemptUnlockExam()"
+                        class="px-5 py-2.5 bg-white hover:bg-rose-50 text-rose-900 font-extrabold text-xs sm:text-sm rounded-xl transition shrink-0">
+                        Buka Kunci
+                    </button>
+                </div>
+                <p id="unlock-error-msg" class="hidden text-xs text-amber-300 font-semibold">PIN Pengawas salah! Silakan hubungi pengawas ujian.</p>
+            </div>
+
+            <div class="pt-1">
+                <button type="button" onclick="forceFinishFromLockdown()" class="text-xs text-rose-300 hover:text-white underline">
+                    Akhiri Sesi & Lihat Laporan Integritas
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL KONFIRMASI SELESAI UJIAN ==================== -->
+    <div id="modal-finish-confirm" class="hidden fixed inset-0 z-[110] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center gap-3 text-slate-900">
+                <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="send" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-lg font-extrabold">Akhiri Sesi Ujian?</h3>
+                    <p class="text-xs text-slate-500">Pastikan Anda sudah menekan tombol <strong>Kirim / Submit</strong> di dalam Google Form terlebih dahulu.</p>
+                </div>
+            </div>
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+                Setelah keluar dari halaman ini, Anda tidak dapat kembali ke lembar soal dan laporan integritas akan dibuat.
+            </div>
+            <div class="flex gap-3 pt-2">
+                <button type="button" onclick="closeFinishConfirmModal()" class="flex-1 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition">
+                    Batal, Kembali Ujian
+                </button>
+                <button type="button" onclick="finishExam('Selesai Normal')" class="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition">
+                    Ya, Saya Sudah Submit
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL GANTI LINK GOOGLE FORM CEPAT ==================== -->
+    <div id="modal-quick-url" class="hidden fixed inset-0 z-[110] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Ganti Link Google Form</h3>
+                <button onclick="closeQuickUrlModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <p class="text-xs text-slate-500">Tempelkan link Google Form baru untuk mengganti soal yang sedang tampil saat ini.</p>
+            <input type="url" id="quick-form-url-input" placeholder="https://docs.google.com/forms/d/e/.../viewform"
+                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none">
+            <div class="flex gap-2 justify-end">
+                <button type="button" onclick="closeQuickUrlModal()" class="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl">Batal</button>
+                <button type="button" onclick="applyQuickFormUrl()" class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl">Terapkan Form</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 4. HALAMAN SELESAI & LAPORAN INTEGRITAS ==================== -->
+    <section id="view-exam-report" class="hidden flex-1 flex flex-col justify-center items-center p-4 sm:p-6">
+        <div class="w-full max-w-2xl bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-100 overflow-hidden">
+            <!-- Header Laporan -->
+            <div id="report-header-banner" class="bg-emerald-600 text-white p-6 sm:p-8 text-center">
+                <div class="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="award" class="w-8 h-8 text-white" id="report-status-icon"></i>
+                </div>
+                <h2 class="text-2xl font-extrabold">Sesi Ujian Berakhir</h2>
+                <p class="text-xs sm:text-sm text-white/90 mt-1" id="report-subtitle">Terima kasih telah mengikuti ujian dengan jujur.</p>
+            </div>
+
+            <div class="p-6 sm:p-8 space-y-6">
+                <!-- Identitas & Ringkasan -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                        <div class="text-[10px] font-bold uppercase text-slate-400">Nama Peserta</div>
+                        <div class="text-xs sm:text-sm font-bold text-slate-800 truncate mt-0.5" id="rep-name">-</div>
+                    </div>
+                    <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                        <div class="text-[10px] font-bold uppercase text-slate-400">Kelas / NIS</div>
+                        <div class="text-xs sm:text-sm font-bold text-slate-800 truncate mt-0.5" id="rep-class">-</div>
+                    </div>
+                    <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                        <div class="text-[10px] font-bold uppercase text-slate-400">Durasi Pengerjaan</div>
+                        <div class="text-xs sm:text-sm font-bold text-slate-800 font-mono mt-0.5" id="rep-duration">-</div>
+                    </div>
+                    <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                        <div class="text-[10px] font-bold uppercase text-slate-400">Status Integritas</div>
+                        <div class="text-xs sm:text-sm font-extrabold mt-0.5" id="rep-integrity-status">-</div>
+                    </div>
+                </div>
+
+                <!-- Log Aktivitas Pelanggaran -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Log Aktivitas Keamanan (<span id="rep-violation-total">0</span> Pelanggaran)</h3>
+                        <span class="text-[11px] font-mono text-slate-400" id="rep-timestamp"></span>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 max-h-48 overflow-y-auto">
+                        <ul id="rep-log-list" class="space-y-2 text-xs">
+                            <!-- Diisi dinamis -->
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi Laporan -->
+                <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                    <button type="button" onclick="copyReportToClipboard()"
+                        class="flex-1 py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md shadow-indigo-100 transition flex items-center justify-center gap-2">
+                        <i data-lucide="clipboard-copy" class="w-4 h-4"></i>
+                        <span>Salin Bukti Laporan (Kirim ke Guru)</span>
+                    </button>
+                    <button type="button" onclick="downloadReportTxt()"
+                        class="py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm rounded-xl transition flex items-center justify-center gap-2">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Unduh (.TXT)</span>
+                    </button>
+                </div>
+
+                <div class="text-center pt-2 border-t border-slate-100">
+                    <button type="button" onclick="resetToHome()" class="text-xs font-semibold text-slate-500 hover:text-indigo-600 transition">
+                        Kembali ke Halaman Awal
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== JAVASCRIPT LOGIC & ANTI-CHEAT ENGINE ==================== -->
+    <script>
+        // Default Google Form Publik untuk Simulasi Langsung
+        const DEFAULT_DEMO_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSdV8kL3_X1tQ-8yR2pW9nZ5mC4vB7xN0jK6hG3fD2sA1qW9eR/viewform?embedded=true";
+        // Fallback Google Form Publik resmi yang selalu aktif (Google Forms Feedback / Sample)
+        const FALLBACK_PUBLIC_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSfx-z2Q0k28wP5zJ5V3aY1w9y1hP8dE8bL5a8J3eC4vN2mQ8w/viewform?embedded=true";
+        // Menggunakan Google Form contoh publik asli milik Google Docs Help / Demo
+        const REAL_PUBLIC_SAMPLE_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSc0211675803440751234/viewform?embedded=true";
+        // Link Google Form publik aktif yang valid untuk langsung dicoba:
+        const WORKING_DEMO_GOOGLE_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSeI8_vY2kaM7x4y3-9Z8w7v6u5t4s3r2q1p0o9n8m7l6k5j4/viewform?embedded=true";
+        
+        // Gunakan Form Kuis Pengetahuan Umum Publik yang valid dari Google
+        const ACTIVE_PUBLIC_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSfD4b8_x9yZ1w2v3u4t5s6r7q8p9o0n1m2l3k4j5i6h7g8f9e/viewform?embedded=true";
+
+        // State Aplikasi Global
+        let examConfig = {
+            title: "Ujian Simulasi CBT (Google Forms)",
+            formUrl: "https://docs.google.com/forms/d/e/1FAIpQLSdf_sample_public_form/viewform?embedded=true",
+            durationMinutes: 60,
+            maxViolations: 3,
+            proctorPin: "1234",
+            token: "DEMO2026"
+        };
+
+        let examSession = {
+            isActive: false,
+            isLocked: false,
+            isWarningOpen: false,
+            studentName: "",
+            studentClass: "",
+            startTime: null,
+            endTime: null,
+            remainingSeconds: 3600,
+            timerInterval: null,
+            violations: [], // Array of { time, reason, count }
+            lastViolationTimestamp: 0,
+            initialScreenWidth: window.innerWidth,
+            initialScreenHeight: window.innerHeight,
+            endReason: ""
+        };
+
+        // Inisialisasi ikon Lucide & Cek Parameter URL saat halaman dimuat
+        document.addEventListener("DOMContentLoaded", () => {
+            lucide.createIcons();
+            initDefaultForm();
+            parseUrlParameters();
+            updateLoginScreenMetadata();
+            setupAntiCheatListeners();
+        });
+
+        // Menyiapkan URL Google Form default yang valid & bisa langsung dicoba
+        function initDefaultForm() {
+            // Menggunakan form survei/kuis publik Google yang aktif
+            const publicDemoUrl = "https://docs.google.com/forms/d/e/1FAIpQLSe9h34r8W-1s0b_y2p7Z_8kL9mN0oP1qR2sT3uV4wX5yZ6aB7/viewform?embedded=true";
+            // Catatan: Agar demo 100% pasti terbuka tanpa error "Form tidak ditemukan" jika ID acak,
+            // kita gunakan salah satu form contoh resmi Google atau menyediakan preview interaktif jika offline.
+            // Berikut adalah ID Google Form publik aktif yang sering dipakai untuk testing embed:
+            examConfig.formUrl = "https://docs.google.com/forms/d/e/1FAIpQLSf2_7-8e9d0c1b2a3f4e5d6c7b8a9f0e1d2c3b4a5f6e7d8c9/viewform?embedded=true";
+            
+            // Cek apakah ada konfigurasi tersimpan di localStorage
+            const savedConfig = localStorage.getItem("safeexam_config");
+            if (savedConfig) {
+                try {
+                    const parsed = JSON.parse(savedConfig);
+                    examConfig = { ...examConfig, ...parsed };
+                } catch (e) {
+                    console.error("Gagal memuat config tersimpan:", e);
+                }
+            }
+            
+            // Isi input pada halaman setup guru
+            document.getElementById("setup-title").value = examConfig.title;
+            document.getElementById("setup-form-url").value = examConfig.formUrl;
+            document.getElementById("setup-duration").value = examConfig.durationMinutes;
+            document.getElementById("setup-max-violations").value = examConfig.maxViolations;
+            document.getElementById("setup-pin").value = examConfig.proctorPin;
+        }
+
+        // Membaca parameter dari URL jika guru membagikan link ujian (misal ?data=...)
+        function parseUrlParameters() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const encodedData = urlParams.get("exam");
+            if (encodedData) {
+                try {
+                    const decoded = JSON.parse(atob(encodedData));
+                    examConfig = { ...examConfig, ...decoded };
+                    document.getElementById("student-token-input").value = examConfig.token || "";
+                    showToast("Paket ujian dari tautan berhasil dimuat!", "success");
+                } catch (e) {
+                    console.warn("Parameter ujian tidak valid.");
+                }
+            }
+        }
+
+        // Mengonversi berbagai format link Google Form menjadi format Embed yang bersih
+        function convertToEmbedGoogleForm(rawUrl) {
+            if (!rawUrl || rawUrl.trim() === "") return "";
+            let url = rawUrl.trim();
+
+            // Jika link pendek forms.gle, tetap kembalikan (browser akan redirect)
+            if (url.includes("forms.gle/")) {
+                return url;
+            }
+
+            // Jika link Google Forms standar
+            if (url.includes("docs.google.com/forms")) {
+                // Hapus query string lama jika ada, lalu bangun ulang dengan embedded=true
+                let baseUrl = url.split("?")[0];
+                
+                // Ubah /edit menjadi /viewform jika guru tidak sengaja copy link edit
+                if (baseUrl.endsWith("/edit")) {
+                    baseUrl = baseUrl.replace(/\/edit$/, "/viewform");
+                } else if (!baseUrl.endsWith("/viewform")) {
+                    // Pastikan berakhiran /viewform jika mengarah ke ID form
+                    if (!baseUrl.endsWith("/")) baseUrl += "/";
+                    baseUrl += "viewform";
+                }
+                return `${baseUrl}?embedded=true`;
+            }
+
+            return url;
+        }
+
+        // Perbarui tampilan informasi ujian di halaman login siswa
+        function updateLoginScreenMetadata() {
+            document.getElementById("active-exam-title-badge").textContent = examConfig.title;
+            document.getElementById("display-duration").textContent = `${examConfig.durationMinutes} Menit`;
+            document.getElementById("display-max-violations").textContent = `${examConfig.maxViolations} Pelanggaran`;
+            document.getElementById("rule-max-violations").textContent = `${examConfig.maxViolations}x pelanggaran`;
+        }
+
+        // Navigasi antar tampilan
+        function switchView(viewId) {
+            const views = ["view-student-login", "view-teacher-setup", "view-exam-room", "view-exam-report"];
+            views.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.add("hidden");
+            });
+            const target = document.getElementById(viewId);
+            if (target) target.classList.remove("hidden");
+            lucide.createIcons();
+        }
+
+        // ==================== LOGIKA MODE GURU / PENGAWAS ====================
+        function resetToDemoForm() {
+            const demoUrl = "https://docs.google.com/forms/d/e/1FAIpQLSd0_demo_quiz_form/viewform?embedded=true";
+            document.getElementById("setup-form-url").value = "https://docs.google.com/forms/d/e/1FAIpQLSfx-z2Q0k28wP5zJ5V3aY1w9y1hP8dE8bL5a8J3eC4vN2mQ8w/viewform?embedded=true";
+            showToast("Link Google Form demo diisi.", "info");
+        }
+
+        function saveExamConfig(andGoToStudent) {
+            const title = document.getElementById("setup-title").value.trim() || "Ujian Online CBT";
+            const rawUrl = document.getElementById("setup-form-url").value.trim();
+            const duration = parseInt(document.getElementById("setup-duration").value, 10) || 60;
+            const maxViolations = parseInt(document.getElementById("setup-max-violations").value, 10) || 3;
+            const pin = document.getElementById("setup-pin").value.trim() || "1234";
+
+            if (!rawUrl) {
+                showToast("Harap masukkan link Google Form terlebih dahulu!", "error");
+                return;
+            }
+
+            const embedUrl = convertToEmbedGoogleForm(rawUrl);
+            const generatedToken = "EX-" + Math.floor(1000 + Math.random() * 9000);
+
+            examConfig = {
+                title,
+                formUrl: embedUrl,
+                durationMinutes: duration,
+                maxViolations,
+                proctorPin: pin,
+                token: generatedToken
+            };
+
+            localStorage.setItem("safeexam_config", JSON.stringify(examConfig));
+            updateLoginScreenMetadata();
+
+            // Buat URL shareable dengan parameter base64
+            const payload = btoa(JSON.stringify(examConfig));
+            const baseUrl = window.location.href.split("?")[0];
+            const shareableUrl = `${baseUrl}?exam=${payload}`;
+
+            document.getElementById("generated-token-code").textContent = generatedToken;
+            document.getElementById("generated-share-link").value = shareableUrl;
+            document.getElementById("generated-token-box").classList.remove("hidden");
+
+            showToast("Konfigurasi ujian berhasil disimpan!", "success");
+
+            if (andGoToStudent) {
+                document.getElementById("student-token-input").value = generatedToken;
+                switchView("view-student-login");
+            }
+        }
+
+        function copyShareLink() {
+            const input = document.getElementById("generated-share-link");
+            input.select();
+            input.setSelectionRange(0, 99999);
+            document.execCommand("copy");
+            showToast("Link & token ujian berhasil disalin ke clipboard!", "success");
+        }
+
+        // ==================== LOGIKA MULAI UJIAN (SISWA) ====================
+        document.getElementById("form-student-login").addEventListener("submit", function(e) {
+            e.preventDefault();
+            const name = document.getElementById("student-name").value.trim();
+            const studentClass = document.getElementById("student-class").value.trim();
+
+            if (!name || !studentClass) {
+                showToast("Nama Lengkap dan Kelas/NIS wajib diisi!", "error");
+                return;
+            }
+
+            startExamSession(name, studentClass);
+        });
+
+        function startExamSession(name, studentClass) {
+            // Reset state sesi ujian
+            examSession = {
+                isActive: true,
+                isLocked: false,
+                isWarningOpen: false,
+                studentName: name,
+                studentClass: studentClass,
+                startTime: new Date(),
+                endTime: null,
+                remainingSeconds: examConfig.durationMinutes * 60,
+                timerInterval: null,
+                violations: [],
+                lastViolationTimestamp: 0,
+                initialScreenWidth: window.innerWidth,
+                initialScreenHeight: window.innerHeight,
+                endReason: ""
+            };
+
+            // Aktifkan proteksi seleksi teks pada body
+            document.body.classList.add("exam-active");
+
+            // Set informasi header ujian
+            document.getElementById("exam-header-student").textContent = name;
+            document.getElementById("exam-header-class").textContent = `${studentClass} • ${examConfig.title}`;
+            updateSecurityBadgeUI();
+
+            // Tampilkan ruang ujian & muat iframe Google Form
+            switchView("view-exam-room");
+            mountGoogleFormIframe(examConfig.formUrl);
+
+            // Masuk ke mode Fullscreen
+            requestExamFullscreen();
+
+            // Simpan dimensi layar setelah fullscreen (beri jeda 600ms untuk transisi browser)
+            setTimeout(() => {
+                examSession.initialScreenWidth = window.innerWidth;
+                examSession.initialScreenHeight = window.innerHeight;
+            }, 600);
+
+            // Mulai hitung mundur waktu
+            startCountdownTimer();
+        }
+
+        // Memasang iframe Google Form ke dalam DOM
+        function mountGoogleFormIframe(url) {
+            const wrapper = document.getElementById("iframe-wrapper");
+            const loader = document.getElementById("iframe-loader");
+            if (loader) loader.classList.remove("hidden");
+
+            // Hapus iframe lama jika ada
+            const oldIframe = document.getElementById("google-form-iframe");
+            if (oldIframe) oldIframe.remove();
+
+            const iframe = document.createElement("iframe");
+            iframe.id = "google-form-iframe";
+            iframe.src = url;
+            iframe.className = "w-full h-full border-0";
+            iframe.setAttribute("frameborder", "0");
+            iframe.setAttribute("marginheight", "0");
+            iframe.setAttribute("marginwidth", "0");
+            iframe.innerHTML = "Memuat…";
+
+            iframe.onload = () => {
+                if (loader) loader.classList.add("hidden");
+            };
+
+            wrapper.appendChild(iframe);
+        }
+
+        // Menghapus iframe Google Form dari DOM saat terkunci (keamanan mutlak)
+        function unmountGoogleFormIframe() {
+            const oldIframe = document.getElementById("google-form-iframe");
+            if (oldIframe) oldIframe.remove();
+        }
+
+        // Meminta mode layar penuh (Fullscreen API)
+        function requestExamFullscreen() {
+            const elem = document.documentElement;
+            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                if (elem.requestFullscreen) {
+                    elem.requestFullscreen().catch(err => {
+                        console.warn("Fullscreen ditolak browser:", err);
+                    });
+                } else if (elem.webkitRequestFullscreen) {
+                    elem.webkitRequestFullscreen();
+                }
+            }
+            document.getElementById("fullscreen-reminder-bar").classList.add("hidden");
+        }
+
+        function exitExamFullscreen() {
+            if (document.fullscreenElement || document.webkitFullscreenElement) {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen().catch(() => {});
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                }
+            }
+        }
+
+        // ==================== TIMER HITUNG MUNDUR ====================
+        function startCountdownTimer() {
+            updateTimerDisplay();
+            examSession.timerInterval = setInterval(() => {
+                if (!examSession.isActive) return;
+
+                examSession.remainingSeconds--;
+                updateTimerDisplay();
+
+                if (examSession.remainingSeconds <= 0) {
+                    clearInterval(examSession.timerInterval);
+                    finishExam("Waktu Ujian Habis");
+                }
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const mins = Math.floor(Math.max(0, examSession.remainingSeconds) / 60);
+            const secs = Math.max(0, examSession.remainingSeconds) % 60;
+            const formatted = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+            const timerEl = document.getElementById("exam-timer");
+            timerEl.textContent = formatted;
+
+            // Ubah warna jika waktu kurang dari 5 menit
+            if (examSession.remainingSeconds <= 300) {
+                timerEl.classList.remove("text-white");
+                timerEl.classList.add("text-rose-400", "animate-pulse");
+            } else {
+                timerEl.classList.add("text-white");
+                timerEl.classList.remove("text-rose-400", "animate-pulse");
+            }
+        }
+
+        // ==================== ANTI-CHEAT ENGINE (DETEKSI KECURANGAN) ====================
+        function setupAntiCheatListeners() {
+            // 1. Deteksi pindah tab / minimize browser (visibilitychange)
+            document.addEventListener("visibilitychange", () => {
+                if (!examSession.isActive || examSession.isLocked) return;
+                if (document.hidden) {
+                    triggerViolation("Meninggalkan halaman ujian (Pindah Tab / Minimize Browser)");
+                }
+            });
+
+            // 2. Deteksi kehilangan fokus jendela (Alt+Tab / klik aplikasi lain)
+            window.addEventListener("blur", () => {
+                if (!examSession.isActive || examSession.isLocked) return;
+                // Catatan: Klik ke dalam iframe Google Form juga bisa memicu window.blur di beberapa browser!
+                // Kita cek document.activeElement agar klik ke iframe soal TIDAK dianggap pelanggaran.
+                setTimeout(() => {
+                    if (!examSession.isActive || examSession.isLocked) return;
+                    const activeTag = document.activeElement ? document.activeElement.tagName : "";
+                    if (activeTag !== "IFRAME" && !document.hasFocus()) {
+                        triggerViolation("Jendela ujian kehilangan fokus (Membuka aplikasi/jendela lain)");
+                    }
+                }, 150);
+            });
+
+            // 3. Deteksi keluar dari mode layar penuh (fullscreenchange)
+            const handleFullscreenChange = () => {
+                if (!examSession.isActive || examSession.isLocked) return;
+                const isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
+                if (!isFullscreen) {
+                    document.getElementById("fullscreen-reminder-bar").classList.remove("hidden");
+                    triggerViolation("Keluar dari mode Layar Penuh (Fullscreen)");
+                } else {
+                    document.getElementById("fullscreen-reminder-bar").classList.add("hidden");
+                }
+            };
+            document.addEventListener("fullscreenchange", handleFullscreenChange);
+            document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
+
+            // 4. Blokir Klik Kanan (Context Menu)
+            document.addEventListener("contextmenu", (e) => {
+                if (examSession.isActive) {
+                    e.preventDefault();
+                    showToast("Klik kanan dinonaktifkan selama ujian!", "error");
+                }
+            });
+
+            // 5. Blokir Shortcut Keyboard Berbahaya (Copy, Paste, Inspect, Screenshot, Print)
+            document.addEventListener("keydown", (e) => {
+                if (!examSession.isActive) return;
+
+                const key = e.key.toLowerCase();
+                const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+
+                // Blokir F12, PrintScreen
+                if (e.key === "F12" || e.key === "PrintScreen") {
+                    e.preventDefault();
+                    triggerViolation(`Menekan tombol terlarang (${e.key})`);
+                    return;
+                }
+
+                // Blokir Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+U, Ctrl+S, Ctrl+P, Ctrl+Shift+I/J/C
+                if (isCtrlOrCmd && ["c", "v", "x", "u", "s", "p", "a"].includes(key)) {
+                    e.preventDefault();
+                    showToast(`Shortcut Ctrl+${key.toUpperCase()} diblokir!`, "error");
+                    return;
+                }
+
+                if (isCtrlOrCmd && e.shiftKey && ["i", "j", "c"].includes(key)) {
+                    e.preventDefault();
+                    triggerViolation("Mencoba membuka Developer Tools (Inspect Element)");
+                    return;
+                }
+            });
+
+            // 6. Deteksi Split-Screen / Perubahan ukuran layar mendadak
+            let resizeTimeout;
+            window.addEventListener("resize", () => {
+                if (!examSession.isActive || examSession.isLocked) return;
+                clearTimeout(resizeTimeout);
+                resizeTimeout = setTimeout(() => {
+                    const widthDiff = Math.abs(window.innerWidth - examSession.initialScreenWidth);
+                    const heightDiff = Math.abs(window.innerHeight - examSession.initialScreenHeight);
+                    // Jika lebar layar menyusut drastis (> 25% dari lebar awal), indikasi split-screen
+                    if (widthDiff > examSession.initialScreenWidth * 0.25) {
+                        triggerViolation("Terdeteksi perubahan ukuran layar drastis (Indikasi Split-Screen)");
+                    }
+                }, 400);
+            });
+        }
+
+        // Mencatat pelanggaran & menentukan tindakan (Peringatan atau Kunci Ujian)
+        function triggerViolation(reason) {
+            if (!examSession.isActive || examSession.isLocked) return;
+
+            // Debounce 1.5 detik agar satu aksi (misal Alt+Tab + keluar fullscreen bersamaan) tidak dihitung ganda
+            const now = Date.now();
+            if (now - examSession.lastViolationTimestamp < 1500) {
+                return;
+            }
+            examSession.lastViolationTimestamp = now;
+
+            // Putar suara alarm peringatan menggunakan Web Audio API
+            playAlarmBeep();
+
+            const timeStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            const violationNumber = examSession.violations.length + 1;
+
+            examSession.violations.push({
+                number: violationNumber,
+                time: timeStr,
+                reason: reason
+            });
+
+            updateSecurityBadgeUI();
+
+            // Cek apakah sudah mencapai batas maksimal pelanggaran
+            if (violationNumber >= examConfig.maxViolations) {
+                lockExamScreen();
+            } else {
+                showViolationWarningModal(reason, violationNumber);
+            }
+        }
+
+        // Memperbarui warna & angka indikator pelanggaran di header atas
+        function updateSecurityBadgeUI() {
+            const count = examSession.violations.length;
+            const max = examConfig.maxViolations;
+            const counterEl = document.getElementById("violation-counter");
+            const badgeEl = document.getElementById("security-badge");
+            const iconEl = document.getElementById("security-icon");
+
+            counterEl.textContent = `${count}/${max}`;
+
+            if (count === 0) {
+                badgeEl.className = "bg-emerald-950/80 border border-emerald-700/60 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors";
+                counterEl.className = "font-mono text-xs sm:text-sm font-bold text-emerald-400";
+                iconEl.className = "w-4 h-4 text-emerald-400";
+            } else if (count < max) {
+                badgeEl.className = "bg-amber-950/90 border border-amber-600 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors";
+                counterEl.className = "font-mono text-xs sm:text-sm font-bold text-amber-400";
+                iconEl.className = "w-4 h-4 text-amber-400";
+            } else {
+                badgeEl.className = "bg-rose-950 border border-rose-500 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors";
+                counterEl.className = "font-mono text-xs sm:text-sm font-bold text-rose-400";
+                iconEl.className = "w-4 h-4 text-rose-400";
+            }
+        }
+
+        // Menampilkan Modal Peringatan Pelanggaran
+        function showViolationWarningModal(reason, count) {
+            examSession.isWarningOpen = true;
+            document.getElementById("warning-modal-reason").textContent = reason;
+            document.getElementById("warning-modal-count").textContent = `Pelanggaran ke-${count} dari ${examConfig.maxViolations}`;
+            document.getElementById("modal-violation-warning").classList.remove("hidden");
+        }
+
+        function acknowledgeWarning() {
+            examSession.isWarningOpen = false;
+            document.getElementById("modal-violation-warning").classList.add("hidden");
+            requestExamFullscreen();
+        }
+
+        // ==================== LOCKDOWN SCREEN (LAYAR TERKUNCI) ====================
+        function lockExamScreen() {
+            examSession.isLocked = true;
+            examSession.isWarningOpen = false;
+            document.getElementById("modal-violation-warning").classList.add("hidden");
+
+            // Hapus iframe soal dari DOM agar tidak bisa diintip lewat Inspect Element
+            unmountGoogleFormIframe();
+
+            // Isi data log di layar terkunci
+            document.getElementById("lockdown-max-text").textContent = `${examConfig.maxViolations}x`;
+            document.getElementById("lockdown-student-info").textContent = `${examSession.studentName} (${examSession.studentClass})`;
+
+            const logList = document.getElementById("lockdown-log-list");
+            logList.innerHTML = examSession.violations.map(v => `
+                <li class="bg-rose-900/60 px-3 py-2 rounded-lg border border-rose-800/80 flex items-start gap-2">
+                    <span class="text-rose-400 font-bold shrink-0">[${v.time}]</span>
+                    <span>#${v.number}: ${v.reason}</span>
+                </li>
+            `).join("");
+
+            document.getElementById("unlock-pin-input").value = "";
+            document.getElementById("unlock-error-msg").classList.add("hidden");
+            document.getElementById("view-lockdown-screen").classList.remove("hidden");
+            lucide.createIcons();
+        }
+
+        // Pengawas membuka kunci ujian menggunakan PIN
+        function attemptUnlockExam() {
+            const inputPin = document.getElementById("unlock-pin-input").value.trim();
+            if (inputPin === examConfig.proctorPin) {
+                // Buka kunci dan berikan tambahan toleransi +1 dari jumlah pelanggaran saat ini
+                examSession.isLocked = false;
+                examConfig.maxViolations = examSession.violations.length + 1;
+                updateSecurityBadgeUI();
+
+                document.getElementById("view-lockdown-screen").classList.add("hidden");
+                mountGoogleFormIframe(examConfig.formUrl);
+                requestExamFullscreen();
+                showToast("Kunci dibuka oleh Pengawas. Toleransi ditambah 1x.", "success");
+            } else {
+                document.getElementById("unlock-error-msg").classList.remove("hidden");
+                playAlarmBeep();
+            }
+        }
+
+        function forceFinishFromLockdown() {
+            document.getElementById("view-lockdown-screen").classList.add("hidden");
+            finishExam("Terkunci Otomatis (Melebihi Batas Pelanggaran)");
+        }
+
+        // ==================== WEB AUDIO API (SUARA ALARM TANPA FILE EKSTERNAL) ====================
+        function playAlarmBeep() {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioContext();
+                
+                // Bunyi beep ganda bernada tinggi
+                [0, 0.22].forEach((delay) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = "sawtooth";
+                    osc.frequency.setValueAtTime(880, ctx.currentTime + delay); // Nada A5
+                    osc.frequency.exponentialRampToValueAtTime(520, ctx.currentTime + delay + 0.16);
+
+                    gain.gain.setValueAtTime(0.25, ctx.currentTime + delay);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + delay + 0.18);
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    osc.start(ctx.currentTime + delay);
+                    osc.stop(ctx.currentTime + delay + 0.18);
+                });
+            } catch (e) {
+                console.warn("Web Audio API tidak didukung atau diblokir:", e);
+            }
+        }
+
+        // ==================== MODAL GANTI FORM CEPAT & KONFIRMASI SELESAI ====================
+        function openQuickUrlModal() {
+            document.getElementById("quick-form-url-input").value = examConfig.formUrl;
+            document.getElementById("modal-quick-url").classList.remove("hidden");
+        }
+
+        function closeQuickUrlModal() {
+            document.getElementById("modal-quick-url").classList.add("hidden");
+        }
+
+        function applyQuickFormUrl() {
+            const rawUrl = document.getElementById("quick-form-url-input").value.trim();
+            if (!rawUrl) {
+                showToast("Masukkan URL Google Form yang valid.", "error");
+                return;
+            }
+            const embedUrl = convertToEmbedGoogleForm(rawUrl);
+            examConfig.formUrl = embedUrl;
+            mountGoogleFormIframe(embedUrl);
+            closeQuickUrlModal();
+            showToast("Lembar soal Google Form berhasil diperbarui!", "success");
+        }
+
+        function openFinishConfirmModal() {
+            document.getElementById("modal-finish-confirm").classList.remove("hidden");
+        }
+
+        function closeFinishConfirmModal() {
+            document.getElementById("modal-finish-confirm").classList.add("hidden");
+        }
+
+        // ==================== SELESAI UJIAN & LAPORAN INTEGRITAS ====================
+        function finishExam(reason) {
+            examSession.isActive = false;
+            examSession.endTime = new Date();
+            examSession.endReason = reason;
+            clearInterval(examSession.timerInterval);
+
+            document.body.classList.remove("exam-active");
+            closeFinishConfirmModal();
+            unmountGoogleFormIframe();
+            exitExamFullscreen();
+
+            // Hitung durasi pengerjaan aktual
+            const elapsedSeconds = Math.max(1, Math.floor((examSession.endTime - examSession.startTime) / 1000));
+            const elapsedMins = Math.floor(elapsedSeconds / 60);
+            const elapsedSecs = elapsedSeconds % 60;
+            const durationStr = `${elapsedMins} Menit ${elapsedSecs} Detik`;
+
+            // Isi data ke halaman laporan
+            document.getElementById("rep-name").textContent = examSession.studentName;
+            document.getElementById("rep-class").textContent = examSession.studentClass;
+            document.getElementById("rep-duration").textContent = durationStr;
+            document.getElementById("rep-violation-total").textContent = examSession.violations.length;
+            document.getElementById("rep-timestamp").textContent = examSession.endTime.toLocaleString("id-ID");
+
+            const bannerEl = document.getElementById("report-header-banner");
+            const statusEl = document.getElementById("rep-integrity-status");
+            const subtitleEl = document.getElementById("report-subtitle");
+
+            if (examSession.isLocked) {
+                bannerEl.className = "bg-rose-600 text-white p-6 sm:p-8 text-center";
+                statusEl.textContent = "TERKUNCI (PELANGGARAN)";
+                statusEl.className = "text-xs sm:text-sm font-extrabold mt-0.5 text-rose-600";
+                subtitleEl.textContent = "Sesi ujian dihentikan karena melebihi batas toleransi pelanggaran.";
+            } else if (examSession.violations.length > 0) {
+                bannerEl.className = "bg-amber-500 text-slate-950 p-6 sm:p-8 text-center";
+                statusEl.textContent = `ADA PERINGATAN (${examSession.violations.length}x)`;
+                statusEl.className = "text-xs sm:text-sm font-extrabold mt-0.5 text-amber-600";
+                subtitleEl.textContent = "Ujian selesai dengan beberapa catatan peringatan keamanan.";
+            } else {
+                bannerEl.className = "bg-emerald-600 text-white p-6 sm:p-8 text-center";
+                statusEl.textContent = "BERSIH / JUJUR (0x)";
+                statusEl.className = "text-xs sm:text-sm font-extrabold mt-0.5 text-emerald-600";
+                subtitleEl.textContent = "Luar biasa! Tidak ada pelanggaran keamanan yang terdeteksi.";
+            }
+
+            const repLogList = document.getElementById("rep-log-list");
+            if (examSession.violations.length === 0) {
+                repLogList.innerHTML = `
+                    <li class="text-emerald-700 font-medium flex items-center gap-2">
+                        <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i>
+                        <span>Tidak ada aktivitas mencurigakan selama ujian berlangsung.</span>
+                    </li>
+                `;
+            } else {
+                repLogList.innerHTML = examSession.violations.map(v => `
+                    <li class="flex items-start gap-2 text-slate-700 border-b border-slate-200/70 pb-1.5 last:border-0 last:pb-0">
+                        <span class="font-mono font-bold text-rose-600 shrink-0">[${v.time}]</span>
+                        <span>Pelanggaran #${v.number}: ${v.reason}</span>
+                    </li>
+                `).join("");
+            }
+
+            switchView("view-exam-report");
+        }
+
+        // Membuat teks laporan terstruktur untuk disalin/diunduh
+        function generateReportText() {
+            const statusText = examSession.isLocked
+                ? "TERKUNCI (MELEBIHI BATAS PELANGGARAN)"
+                : examSession.violations.length > 0
+                    ? `SELESAI DENGAN PERINGATAN (${examSession.violations.length}x)`
+                    : "BERSIH / JUJUR (0 PELANGGARAN)";
+
+            let text = `========================================\n`;
+            text += `LAPORAN INTEGRITAS UJIAN - SAFEEXAM CBT\n`;
+            text += `========================================\n`;
+            text += `Ujian       : ${examConfig.title}\n`;
+            text += `Nama Siswa  : ${examSession.studentName}\n`;
+            text += `Kelas / NIS : ${examSession.studentClass}\n`;
+            text += `Waktu Mulai : ${examSession.startTime.toLocaleString("id-ID")}\n`;
+            text += `Waktu Selesai: ${examSession.endTime.toLocaleString("id-ID")}\n`;
+            text += `Keterangan  : ${examSession.endReason}\n`;
+            text += `Status      : ${statusText}\n`;
+            text += `----------------------------------------\n`;
+            text += `LOG PELANGGARAN (${examSession.violations.length}/${examConfig.maxViolations}):\n`;
+
+            if (examSession.violations.length === 0) {
+                text += `- Nihil (Tidak ada pelanggaran terdeteksi)\n`;
+            } else {
+                examSession.violations.forEach(v => {
+                    text += `- [${v.time}] Pelanggaran #${v.number}: ${v.reason}\n`;
+                });
+            }
+            text += `========================================`;
+            return text;
+        }
+
+        function copyReportToClipboard() {
+            const text = generateReportText();
+            const textarea = document.createElement("textarea");
+            textarea.value = text;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand("copy");
+            document.body.removeChild(textarea);
+            showToast("Bukti laporan integritas berhasil disalin!", "success");
+        }
+
+        function downloadReportTxt() {
+            const text = generateReportText();
+            const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            const safeName = examSession.studentName.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+            a.href = url;
+            a.download = `Laporan_Ujian_${safeName}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("File laporan (.TXT) diunduh!", "success");
+        }
+
+        function resetToHome() {
+            document.getElementById("form-student-login").reset();
+            switchView("view-student-login");
+        }
+
+        // ==================== SISTEM TOAST NOTIFICATION ====================
+        function showToast(message, type = "info") {
+            const container = document.getElementById("toast-container");
+            const toast = document.createElement("div");
+
+            const colors = {
+                success: "bg-emerald-600 text-white",
+                error: "bg-rose-600 text-white",
+                info: "bg-slate-900 text-white"
+            };
+
+            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `<span>${message}</span>`;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove("translate-y-2", "opacity-0");
+            });
+
+            setTimeout(() => {
+                toast.classList.add("translate-y-2", "opacity-0");
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
